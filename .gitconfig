@@ -1,0 +1,22 @@
+[user]
+	name = 김용건 Kim Young-geon
+	email = git+commit@younggeon.kim
+	signingkey = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILD9EPb3Rig1RT8qGRYNGCrW/r1G/nL7559izMExZ6Dt
+[credential "https://github.com"]
+	helper = 
+	helper = !'C:\\Users\\younggeon\\AppData\\Roaming\\scoop\\apps\\gh\\current\\bin\\gh.exe' auth git-credential
+[credential "https://gist.github.com"]
+	helper = 
+	helper = !'C:\\Users\\younggeon\\AppData\\Roaming\\scoop\\apps\\gh\\current\\bin\\gh.exe' auth git-credential
+
+[credential "https://gitlab.lsware.net"]
+	helper = 
+	helper = !'C:\\Users\\younggeon\\AppData\\Roaming\\scoop\\apps\\glab\\current\\bin\\glab.exe' auth git-credential
+[gpg]
+	format = ssh
+[gpg "ssh"]
+	program = C:\\Users\\younggeon\\AppData\\Local\\Microsoft\\WindowsApps\\op-ssh-sign.exe
+[commit]
+	gpgsign = true
+[core]
+	sshCommand = C:/WINDOWS/System32/OpenSSH/ssh.exe

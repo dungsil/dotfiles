@@ -1,0 +1,4 @@
+#cloud-config
+runcmd:
+  - curl -fsSL https://http.krfoss.org/pack/ubuntu.sh | bash
+  - sudo apt update && sudo apt upgrade -y && sudo apt autoremove -y

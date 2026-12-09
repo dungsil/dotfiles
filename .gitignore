@@ -1,0 +1,16 @@
+# 운영체제 생성 파일
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 에디터 설정
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.swp
+*.swo
+
+# 로컬 전용 오버라이드 및 로그
+*.local.dsc.yaml
+*.local.winget
+*.log

@@ -1,0 +1,200 @@
+# yaml-language-server: $schema=https://aka.ms/configuration-dsc-schema/0.2
+properties:
+  configurationVersion: 0.2.0
+
+  assertions:
+    - resource: Microsoft.Windows.Developer/OsVersion
+      directives:
+        description: 최소 지원 Windows 버전 확인 (Windows 10 1809 / LTSC / Server 2019 이상)
+        allowPrerelease: true
+      settings:
+        MinVersion: '10.0.17763'
+
+  resources:
+    - resource: Microsoft.Windows.Settings/WindowsSettings
+      id: developer-mode
+      directives:
+        description: Windows 개발자 모드 활성화
+        allowPrerelease: true
+        securityContext: elevated
+      settings:
+        DeveloperMode: true
+
+    # sudo는 Windows 11 24H2 이상에서만 제공된다. 다른 버전에서는 값이 무시된다.
+    # Enabled: 0=사용 안 함, 1=새 창, 2=입력 비활성화, 3=인라인(normal)
+    - resource: PSDscResources/Registry
+      id: sudo-inline
+      directives:
+        description: sudo 활성화 및 인라인 실행 모드 구성
+        securityContext: elevated
+      settings:
+        Key: 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Sudo'
+        ValueName: 'Enabled'
+        ValueType: 'Dword'
+        ValueData: 3
+        Ensure: 'Present'
+        Force: true
+
+    # winget configure가 호스팅하는 PowerShell 환경에서는 DISM 모듈이
+    # "Class not registered"(0x80040154)로 실패한다 (winget-cli#4264, #3348).
+    # 따라서 상태 확인은 CIM(Win32_OptionalFeature), 변경은 dism.exe로 수행한다.
+    - resource: PSDscResources/Script
+      id: wsl-vm-platform
+      directives:
+        description: WSL 2용 가상 머신 플랫폼(VirtualMachinePlatform) 기능 활성화
+        securityContext: elevated
+      settings:
+        TestScript: |
+          $feature = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='VirtualMachinePlatform'"
+          return ($feature.InstallState -eq 1)
+        SetScript: |
+          $dism = Start-Process -FilePath dism.exe -ArgumentList '/online', '/enable-feature', '/featurename:VirtualMachinePlatform', '/all', '/norestart' -Wait -PassThru -NoNewWindow
+          # 0 = 성공, 3010 = 성공(재부팅 필요)
+          if ($dism.ExitCode -notin 0, 3010) { throw "VirtualMachinePlatform 활성화 실패 (종료 코드: $($dism.ExitCode))" }
+        GetScript: |
+          $feature = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='VirtualMachinePlatform'"
+          return @{ Result = [string]$feature.InstallState }
+
+    - resource: PSDscResources/Script
+      id: wsl-feature
+      directives:
+        description: Linux용 Windows 하위 시스템(WSL) 선택적 기능 활성화
+        securityContext: elevated
+      dependsOn:
+        - wsl-vm-platform
+      settings:
+        TestScript: |
+          $feature = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='Microsoft-Windows-Subsystem-Linux'"
+          return ($feature.InstallState -eq 1)
+        SetScript: |
+          $dism = Start-Process -FilePath dism.exe -ArgumentList '/online', '/enable-feature', '/featurename:Microsoft-Windows-Subsystem-Linux', '/all', '/norestart' -Wait -PassThru -NoNewWindow
+          # 0 = 성공, 3010 = 성공(재부팅 필요)
+          if ($dism.ExitCode -notin 0, 3010) { throw "Microsoft-Windows-Subsystem-Linux 활성화 실패 (종료 코드: $($dism.ExitCode))" }
+        GetScript: |
+          $feature = Get-CimInstance -ClassName Win32_OptionalFeature -Filter "Name='Microsoft-Windows-Subsystem-Linux'"
+          return @{ Result = [string]$feature.InstallState }
+
+    - resource: PSDscResources/Registry
+      id: clipboard-history
+      directives:
+        description: Windows 클립보드 검색 기록(Win + V) 활성화
+      settings:
+        Key: 'HKEY_CURRENT_USER\Software\Microsoft\Clipboard'
+        ValueName: 'EnableClipboardHistory'
+        ValueType: 'Dword'
+        ValueData: 1
+        Ensure: 'Present'
+        Force: true
+
+    # explorer-settings의 RestartExplorer로 즉시 반영되도록 탐색기 설정보다 먼저 적용
+    - resource: PSDscResources/Registry
+      id: taskbar-location
+      directives:
+        description: 작업 표시줄 상단 배치 (0=왼쪽, 1=상단, 2=오른쪽, 3=하단)
+      settings:
+        Key: 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+        ValueName: 'TaskbarLocation'
+        ValueType: 'Dword'
+        ValueData: 1
+        Ensure: 'Present'
+        Force: true
+
+    - resource: PSDscResources/Registry
+      id: taskbar-size
+      directives:
+        description: 작업 표시줄 작게 표시
+      settings:
+        Key: 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+        ValueName: 'TaskbarSize'
+        ValueType: 'Dword'
+        ValueData: 1
+        Ensure: 'Present'
+        Force: true
+
+    - resource: PSDscResources/Registry
+      id: taskbar-clock-seconds
+      directives:
+        description: 작업 표시줄 시계에 초 표시
+      settings:
+        Key: 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+        ValueName: 'ShowSecondsInSystemClock'
+        ValueType: 'Dword'
+        ValueData: 1
+        Ensure: 'Present'
+        Force: true
+
+    - resource: PSDscResources/Registry
+      id: taskbar-hide-widgets
+      directives:
+        description: 작업 표시줄 위젯 버튼 숨김
+      settings:
+        Key: 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+        ValueName: 'TaskbarDa'
+        ValueType: 'Dword'
+        ValueData: 0
+        Ensure: 'Present'
+        Force: true
+
+    - resource: PSDscResources/Registry
+      id: taskbar-hide-task-view
+      directives:
+        description: 작업 표시줄 작업 보기 버튼 숨김
+      settings:
+        Key: 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+        ValueName: 'ShowTaskViewButton'
+        ValueType: 'Dword'
+        ValueData: 0
+        Ensure: 'Present'
+        Force: true
+
+    # SearchboxTaskbarMode: 0=숨김, 1=아이콘만, 2=검색 상자, 3=아이콘과 레이블
+    - resource: PSDscResources/Registry
+      id: taskbar-hide-search
+      directives:
+        description: 작업 표시줄 검색 버튼 숨김
+      settings:
+        Key: 'HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Search'
+        ValueName: 'SearchboxTaskbarMode'
+        ValueType: 'Dword'
+        ValueData: 0
+        Ensure: 'Present'
+        Force: true
+
+    - resource: Microsoft.Windows.Developer/WindowsExplorer
+      id: explorer-settings
+      directives:
+        description: 파일 탐색기에서 확장자 표시 및 숨김 파일 숨김
+        allowPrerelease: true
+      settings:
+        FileExtensions: Show
+        HiddenFiles: Hide
+        RestartExplorer: true
+
+    # Windows Terminal을 아직 실행한 적이 없어도 settings.json을 미리 만들어 두므로
+    # 첫 실행부터 기본 프로필과 프로필 생성기 설정이 적용된다.
+    - resource: PSDscResources/Script
+      id: terminal-settings
+      directives:
+        description: Windows Terminal 기본 프로필(PowerShell 7) 지정 및 불필요한 프로필 생성기 비활성화
+      settings:
+        TestScript: |
+          $apply = Join-Path (Split-Path '${WinGetConfigRoot}') 'terminal\apply-settings.ps1'
+          $needsChange = & ([ScriptBlock]::Create((Get-Content -LiteralPath $apply -Raw -Encoding UTF8))) -Check
+          # DSC Script 리소스 규약: $true = 원하는 상태, $false = 변경 필요
+          return (-not $needsChange)
+        SetScript: |
+          $apply = Join-Path (Split-Path '${WinGetConfigRoot}') 'terminal\apply-settings.ps1'
+          & ([ScriptBlock]::Create((Get-Content -LiteralPath $apply -Raw -Encoding UTF8)))
+        GetScript: |
+          $apply = Join-Path (Split-Path '${WinGetConfigRoot}') 'terminal\apply-settings.ps1'
+          & ([ScriptBlock]::Create((Get-Content -LiteralPath $apply -Raw -Encoding UTF8))) -Get
+
+    # 선택 사항: 다크 모드를 사용하려면 아래 주석을 해제하세요
+    # - resource: Microsoft.Windows.Developer/EnableDarkMode
+    #   id: dark-mode
+    #   directives:
+    #     description: Windows 다크 모드 활성화
+    #     allowPrerelease: true
+    #   settings:
+    #     Ensure: Present
+    #     RestartExplorer: true
